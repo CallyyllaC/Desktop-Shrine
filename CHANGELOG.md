@@ -6,6 +6,18 @@ pushed as GitHub releases when `2.0.0-alpha` was prepared.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.2-alpha] - 2026-11-29
+
+### Fixed
+
+- Disabled detailed GOverlay LCD command tracing by default and capped enabled
+  trace files at 5 MiB to prevent unbounded disk usage.
+- Kept detailed tracing available for troubleshooting through an explicit
+  `DESKTOP_SHRINE_GOVERLAY_TRACE_PATH` environment variable.
+- Automatically removed obsolete GOverlay command traces on the first app
+  startup after upgrading, reclaiming space used by earlier unbounded logs.
+  Unrelated files and an explicitly configured diagnostic trace are preserved.
+
 ## [2.0.1] - 2026-08-22 — Current unreleased build
 
 ### Changed

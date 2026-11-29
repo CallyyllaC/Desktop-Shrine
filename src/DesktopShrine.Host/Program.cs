@@ -100,8 +100,16 @@ builder.Services.AddDesktopShrineRuntime(builder.Configuration);
 var restartRequested = false;
 using (var host = builder.Build())
 {
+    var traceCleanupLogger = host.Services.GetRequiredService<ILoggerFactory>()
+        .CreateLogger("GOverlayTraceCleanup");
+    var configuredTrace = Environment.GetEnvironmentVariable(
+        DesktopShrinePaths.GOverlayTraceEnvironmentVariable);
+    GOverlayTraceCleanup.RemoveObsoleteFiles(
+        DesktopShrinePaths.Current,
+        configuredTrace,
+        message => traceCleanupLogger.LogInformation("{CleanupMessage}", message));
     host.Services.GetRequiredService<LocalAppDataMigration>()
-        .Migrate(DesktopShrinePaths.Current);
+        .Migrate(DesktopShrinePaths.Current, configuredTrace);
     SeedPluginConfiguration(pluginConfigurationDirectory);
     var shutdown = host.Services
         .GetRequiredService<ApplicationShutdownCoordinator>();

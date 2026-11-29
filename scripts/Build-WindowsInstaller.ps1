@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')]
-    [string]$Version = '2.0.0',
+    [string]$Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\VERSION') -Raw).Trim(),
 
     [ValidateSet('Alpha', 'Beta', 'Stable')]
     [string]$ReleaseChannel = 'Alpha',

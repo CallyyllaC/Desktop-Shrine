@@ -50,6 +50,19 @@ Application binaries and plugins are installed beneath Program Files. Removing
 Desktop Shrine removes its GOverlay bridge but deliberately leaves the official
 GOverlay application installed, since it may be used independently.
 
+Detailed GOverlay LCD command tracing is disabled by default. For diagnostics,
+set `DESKTOP_SHRINE_GOVERLAY_TRACE_PATH` to an explicit log file path before
+starting GOverlay. The bridge resets that file when the next entry would exceed
+5 MiB, keeping diagnostic disk usage bounded even across restarts. Clear the
+environment variable and restart GOverlay to disable tracing again.
+
+After an upgrade, Desktop Shrine automatically deletes obsolete `goverlay-lcd-command-trace*.log`
+files from Desktop Shrine's current, legacy, and migration-backup log folders
+for the current user on startup. Locked files are retried on a later launch after
+GOverlay stops; redirected log directories are preserved. An
+explicitly configured trace path is preserved. Other logs,
+configuration files, and cached artwork are retained.
+
 Double-left-click the Desktop Shrine tray icon to open the 2.0 Alpha settings window.
 Right-click it for the configurable Quick Access panel. Folder shortcuts in the
 Application page use the same canonical `%LOCALAPPDATA%\DesktopShrine` paths as

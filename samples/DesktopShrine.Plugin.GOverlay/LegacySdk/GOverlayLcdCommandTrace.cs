@@ -9,6 +9,7 @@ namespace DesktopShrine.Plugin.GOverlay.LegacySdk;
 
 internal static class GOverlayLcdCommandTrace
 {
+    private const long MaximumTraceBytes = 5 * 1024 * 1024;
     private static readonly object WriterGate = new();
     private static readonly ConcurrentDictionary<long, string> Active = new();
     private static StreamWriter? writer;
@@ -47,6 +48,12 @@ internal static class GOverlayLcdCommandTrace
 
             var configured = Environment.GetEnvironmentVariable(
                 DesktopShrinePaths.GOverlayTraceEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(configured))
+            {
+                if (shouldReport)
+                    ReportInitializationStatus();
+                return;
+            }
             try
             {
                 tracePath = DesktopShrinePaths.Current
@@ -57,11 +64,12 @@ internal static class GOverlayLcdCommandTrace
                 Directory.CreateDirectory(directory);
                 var stream = new FileStream(
                     tracePath,
-                    FileMode.Append,
+                    FileMode.OpenOrCreate,
                     FileAccess.Write,
-                    FileShare.ReadWrite,
+                    FileShare.Read,
                     4096,
                     FileOptions.SequentialScan);
+                stream.Seek(0, SeekOrigin.End);
                 writer = new StreamWriter(
                     stream,
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
@@ -223,6 +231,8 @@ internal static class GOverlayLcdCommandTrace
             SafeReport(
                 "Desktop Shrine - LCD command trace FAILED: "
                 + initializationFailure);
+        else
+            SafeReport("Desktop Shrine - LCD command trace disabled");
     }
 
     private static void Write(string message)
@@ -256,12 +266,28 @@ internal static class GOverlayLcdCommandTrace
 
     private static void WriteLocked(string message)
     {
-        writer?.WriteLine(
-            DateTime.UtcNow.ToString(
+        if (writer is null)
+            return;
+
+        var line = DateTime.UtcNow.ToString(
                 "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
                 CultureInfo.InvariantCulture)
             + " "
-            + message);
+            + message
+            + Environment.NewLine;
+        var bytes = Encoding.UTF8.GetByteCount(line);
+        if (bytes > MaximumTraceBytes)
+            return;
+
+        if (writer.BaseStream.Length + bytes > MaximumTraceBytes)
+        {
+            writer.BaseStream.SetLength(0);
+            writer.BaseStream.Position = 0;
+            var reset = "TRACE RESET size limit reached" + Environment.NewLine;
+            if (Encoding.UTF8.GetByteCount(reset) + bytes <= MaximumTraceBytes)
+                writer.Write(reset);
+        }
+        writer.Write(line);
     }
 
     private static string ElapsedMilliseconds(long elapsedTicks) =>
