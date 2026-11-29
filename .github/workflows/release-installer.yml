@@ -9,6 +9,17 @@ on:
       - version-number
       - version-number.txt
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish release assets (disable for build-only validation)'
+        required: false
+        type: boolean
+        default: true
+      replace_existing_assets:
+        description: 'Recover an existing release: keep its tag, replace assets, mark prerelease'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,7 +35,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -62,20 +73,57 @@ jobs:
           Write-Host "Release tag:     $tag"
           Write-Host "Version source:  $versionFile"
 
-      - name: Ensure release tag does not already exist
+      - name: Check release recovery state
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
+        id: release_state
         shell: pwsh
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          REPLACE_EXISTING_ASSETS: ${{ inputs.replace_existing_assets }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $existing = git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not check remote release tags.'
+          }
           if ($existing) {
-            throw "Tag $env:RELEASE_TAG already exists. Increment the release version before publishing again."
+            if ($env:REPLACE_EXISTING_ASSETS -ne 'true') {
+              throw "Tag $env:RELEASE_TAG already exists. Use explicit manual asset recovery or increment VERSION for a new release."
+            }
+            gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Asset recovery requires an existing GitHub release; its tag will not be moved.'
+            }
+            git merge-base --is-ancestor "refs/tags/$env:RELEASE_TAG" HEAD
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Recovery must build a descendant of the retained release tag.'
+            }
+            'exists=true' >> $env:GITHUB_OUTPUT
+          } else {
+            if ($env:REPLACE_EXISTING_ASSETS -eq 'true') {
+              throw 'Asset recovery requires an existing tag and release.'
+            }
+            'exists=false' >> $env:GITHUB_OUTPUT
           }
 
       - name: Install .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
+
+      - name: Verify .NET 10 SDK selection
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          $sdkVersion = (dotnet --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $sdkVersion.StartsWith('10.', [StringComparison]::Ordinal)) {
+            throw "The repository requires .NET 10; selected SDK: $sdkVersion"
+          }
+          Write-Host "Selected repository SDK: $sdkVersion"
+
+      - name: Test release publication recovery
+        shell: pwsh
+        run: .\tests\build\PublishGitHubPrerelease.Tests.ps1
 
       - name: Install Inno Setup 6
         shell: pwsh
@@ -166,6 +214,12 @@ jobs:
             throw "Installer checksum file was not created: $checksum"
           }
 
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedChecksum = "$hash *$($installer.Name)"
+          if ((Get-Content -LiteralPath $checksum -Raw).Trim() -ne $expectedChecksum) {
+            throw 'Installer SHA-256 does not match the generated checksum file.'
+          }
+
           "installer=$($installer.FullName)" >> $env:GITHUB_OUTPUT
           "checksum=$checksum" >> $env:GITHUB_OUTPUT
 
@@ -173,7 +227,7 @@ jobs:
           Write-Host "Checksum:  $checksum"
 
       - name: Preserve build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: desktop-shrine-${{ steps.version.outputs.version }}-alpha
           path: |
@@ -181,19 +235,18 @@ jobs:
             ${{ steps.artifacts.outputs.checksum }}
           if-no-files-found: error
 
-      - name: Create GitHub prerelease
+      - name: Publish and verify GitHub prerelease
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           INSTALLER_PATH: ${{ steps.artifacts.outputs.installer }}
           CHECKSUM_PATH: ${{ steps.artifacts.outputs.checksum }}
+          EXISTING_RELEASE: ${{ steps.release_state.outputs.exists }}
         run: |
-          gh release create $env:RELEASE_TAG `
-            $env:INSTALLER_PATH `
-            $env:CHECKSUM_PATH `
-            --repo $env:GITHUB_REPOSITORY `
-            --target $env:GITHUB_SHA `
-            --title "Desktop Shrine $env:RELEASE_TAG" `
-            --generate-notes `
-            --prerelease
+          .\scripts\Publish-GitHubPrerelease.ps1 `
+            -Tag $env:RELEASE_TAG -Repository $env:GITHUB_REPOSITORY `
+            -Commit $env:GITHUB_SHA -RunId "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" `
+            -InstallerPath $env:INSTALLER_PATH -ChecksumPath $env:CHECKSUM_PATH `
+            -ReplaceExistingAssets:($env:EXISTING_RELEASE -eq 'true')

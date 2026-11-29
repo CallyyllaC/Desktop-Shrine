@@ -40,9 +40,16 @@ $innoScript = Join-Path $repositoryRoot 'installer\DesktopShrine.iss'
 function Invoke-DotNet {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
 
-    & dotnet @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+    # SDK resolution starts at the working directory, not the project path.
+    Push-Location -LiteralPath $repositoryRoot
+    try {
+        & dotnet @Arguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet $($Arguments -join ' ') failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
     }
 }
 
@@ -71,7 +78,7 @@ function Assert-Toolchain {
         throw '.NET 10 SDK was not found.'
     }
 
-    $sdkVersion = (& dotnet --version).Trim()
+    $sdkVersion = (Invoke-DotNet --version).Trim()
     if (-not $sdkVersion.StartsWith('10.', [StringComparison]::Ordinal)) {
         throw ".NET 10 SDK is required; dotnet --version returned $sdkVersion."
     }

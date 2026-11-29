@@ -105,6 +105,26 @@ The build machine needs:
   only to compile the bridge against the official SDK;
 - internet access for the first NuGet restore.
 
+The repository-root `global.json` requires a stable .NET 10 SDK, starting at
+`10.0.100`, and uses `latestFeature` roll-forward to select the latest installed
+10.0 feature band and patch. Installing .NET 11 does not change this selection.
+Run development `dotnet build` and `dotnet test` commands from the repository
+root or a subdirectory. GitHub Actions installs from the same `global.json`.
+The installer script runs every `dotnet` command from the repository root and
+restores the caller's working directory, so its absolute path can also be
+invoked from outside the checkout.
+
+For a failed release, manually dispatch **Release Windows installer** against
+the corrected `master` commit without changing `VERSION`. If the release was
+already published separately, the optional `replace_existing_assets` input
+replaces its installer and checksum and marks it as a prerelease, while keeping
+the existing tag and release notes. Leave that input off for normal releases.
+The workflow verifies the local checksum and both published asset digests.
+For replacement, it verifies staged uploads before renaming the existing assets,
+and retains the originals until the replacements pass verification.
+Disable `publish_release` to validate the full pipeline and preserve its build
+artifacts without changing an existing tag, release, or release assets.
+
 The script runs the Release test suite, publishes a self-contained `win-x64`
 host, publishes all production plugins except Console Display, builds the
 legacy GOverlay bridge, and compiles the final installer into:
