@@ -77,6 +77,17 @@ public sealed class GOverlayLcdCommandTraceTests : IDisposable
     }
 
     [Fact]
+    public void TraceFileAllowsReadersButRejectsAdditionalWriters()
+    {
+        var path = ConfigureTracePath();
+        GOverlayLcdCommandTrace.EnsureInitialized();
+        using var reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        Assert.Throws<IOException>(() =>
+            File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite));
+    }
+
+    [Fact]
     public void InitializationCreatesDirectoryFileAndStartupLine()
     {
         var path = Path.Combine(

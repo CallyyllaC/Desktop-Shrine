@@ -66,7 +66,7 @@ internal static class GOverlayLcdCommandTrace
                     tracePath,
                     FileMode.OpenOrCreate,
                     FileAccess.Write,
-                    FileShare.ReadWrite,
+                    FileShare.Read,
                     4096,
                     FileOptions.SequentialScan);
                 stream.Seek(0, SeekOrigin.End);

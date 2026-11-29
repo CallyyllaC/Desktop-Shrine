@@ -56,6 +56,13 @@ starting GOverlay. The bridge resets that file when the next entry would exceed
 5 MiB, keeping diagnostic disk usage bounded even across restarts. Clear the
 environment variable and restart GOverlay to disable tracing again.
 
+After an upgrade, Desktop Shrine automatically deletes obsolete `goverlay-lcd-command-trace*.log`
+files from Desktop Shrine's current, legacy, and migration-backup log folders
+for the current user on startup. Locked files are retried on a later launch after
+GOverlay stops; redirected log directories are preserved. An
+explicitly configured trace path is preserved. Other logs,
+configuration files, and cached artwork are retained.
+
 Double-left-click the Desktop Shrine tray icon to open the 2.0 Alpha settings window.
 Right-click it for the configurable Quick Access panel. Folder shortcuts in the
 Application page use the same canonical `%LOCALAPPDATA%\DesktopShrine` paths as

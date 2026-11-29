@@ -7,7 +7,7 @@ namespace DesktopShrine.Runtime;
 public sealed class LocalAppDataMigration(
     ILogger<LocalAppDataMigration> logger)
 {
-    public void Migrate(DesktopShrinePaths paths)
+    public void Migrate(DesktopShrinePaths paths, string? protectedFilePath = null)
     {
         if (!Directory.Exists(paths.LegacyRoot))
             return;
@@ -20,11 +20,17 @@ public sealed class LocalAppDataMigration(
         var failed = false;
         try
         {
+            EnsureUnredirectedTree(paths.LegacyRoot);
+            EnsureUnredirectedTree(paths.Root);
+            EnsureUnredirectedTree(paths.LegacyMigrationBackupDirectory);
+            if (!string.IsNullOrWhiteSpace(protectedFilePath))
+                protectedFilePath = paths.ResolveGOverlayCommandTraceFile(protectedFilePath);
             Directory.CreateDirectory(paths.Root);
             var sourceFiles = Directory.EnumerateFiles(
                     paths.LegacyRoot,
                     "*",
                     SearchOption.AllDirectories)
+                .Where(path => !string.Equals(path, protectedFilePath, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
@@ -58,6 +64,29 @@ public sealed class LocalAppDataMigration(
                 error,
                 "Desktop Shrine - legacy LocalAppData migration failed: {Exception}",
                 error.Message);
+        }
+    }
+
+    private static void EnsureUnredirectedTree(string root)
+    {
+        for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor.Exists && (ancestor.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Redirected migration directories are preserved: " + ancestor.FullName);
+        }
+        if (!Directory.Exists(root))
+            return;
+
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            foreach (var directory in Directory.GetDirectories(pending.Pop()))
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Redirected migration directories are preserved: " + directory);
+                pending.Push(directory);
+            }
         }
     }
 
