@@ -23,6 +23,60 @@ public sealed class GOverlayLcdCommandTraceTests : IDisposable
     }
 
     [Fact]
+    public void TracingIsDisabledWithoutAnExplicitPath()
+    {
+        Environment.SetEnvironmentVariable(
+            DesktopShrinePaths.GOverlayTraceEnvironmentVariable,
+            null);
+        var host = new RecordingHost();
+
+        GOverlayLcdCommandTrace.EnsureInitialized(host);
+        GOverlayLcdCommandTrace.Event("Test", "disabled");
+
+        Assert.Equal(string.Empty, GOverlayLcdCommandTrace.TracePath);
+        Assert.Contains(
+            "Desktop Shrine - LCD command trace disabled",
+            host.Messages);
+    }
+
+    [Theory]
+    [InlineData(5 * 1024 * 1024)]
+    [InlineData(5 * 1024 * 1024 + 128)]
+    public void ExistingFullTraceIsReplacedWithBoundedOutput(int length)
+    {
+        var path = ConfigureTracePath();
+        using (var stream = File.Create(path))
+            stream.SetLength(length);
+
+        GOverlayLcdCommandTrace.EnsureInitialized();
+        GOverlayLcdCommandTrace.Event("Test", "recent event");
+
+        var contents = ReadTrace(path);
+        Assert.True(new FileInfo(path).Length < 5 * 1024 * 1024);
+        Assert.DoesNotContain("\0", contents);
+        Assert.Contains("TRACE INITIALIZED", contents);
+        Assert.Contains("recent event", contents);
+    }
+
+    [Theory]
+    [InlineData('x')]
+    [InlineData('\u2603')]
+    public void RunningTraceResetsBeforeExceedingTheLimit(char character)
+    {
+        var path = ConfigureTracePath();
+        GOverlayLcdCommandTrace.EnsureInitialized();
+        for (var index = 0; index < 6; index++)
+            GOverlayLcdCommandTrace.Event("Test", new string(character, 1024 * 1024));
+        GOverlayLcdCommandTrace.Event("Test", new string('x', 6 * 1024 * 1024));
+        GOverlayLcdCommandTrace.Event("Test", "latest event");
+
+        var contents = ReadTrace(path);
+        Assert.True(new FileInfo(path).Length <= 5 * 1024 * 1024);
+        Assert.Contains("TRACE RESET size limit reached", contents);
+        Assert.Contains("latest event", contents);
+    }
+
+    [Fact]
     public void InitializationCreatesDirectoryFileAndStartupLine()
     {
         var path = Path.Combine(
